@@ -42,6 +42,7 @@ from teethland import PointTensor
 
 from pipeline.data_bridge import get_scale_factor, tgnet_crop_to_pointtensor
 from pipeline.landmark_postprocess import extract_landmarks
+from visualize_scan import split_mesial_distal
 
 # 3DTeethLand global z-score std used during training
 Z_SCORE_STD: float = 17.3281  # mm
@@ -202,7 +203,7 @@ class CombinedDentalPipeline:
 
             # Select crop_k nearest original-mesh vertices in z-score space
             crop_idxs = norm_tree.query(
-                centroid_norm[None], k=self.crop_k, return_distance=False
+                centroid_norm[None], k=min(self.crop_k, len(jaw_norm)), return_distance=False
             )[0]                                              # (crop_k,)
 
             crop_xyz_norm  = jaw_norm[crop_idxs]             # (crop_k, 3) z-score normalised
@@ -232,7 +233,7 @@ class CombinedDentalPipeline:
             # --- Stage 4: post-process each landmark head ---
             # Landmark coords are in z-score normalised space; convert back to mm.
             for head_name, head_out in zip(LANDMARK_HEADS, lm_heads):
-                detected = extract_landmarks(head_out)
+                detected = extract_landmarks(head_out, head_name=head_name)
                 if detected is None:
                     continue
                 # Convert from z-score normalised space to mm
@@ -248,11 +249,13 @@ class CombinedDentalPipeline:
                         }
                     )
 
-        return {"jaw": jaw, "landmarks": all_landmarks}
+        return {"jaw": jaw, "labels": seg_result["labels"],
+                "landmarks": split_mesial_distal(all_landmarks)}
 
     def run_and_save(self, obj_path: str, out_path: str) -> None:
         """Convenience wrapper: run pipeline and save JSON output."""
         result = self.run(obj_path)
+        result.pop("labels")  # per-vertex labels are not part of the landmarks JSON format
         with open(out_path, "w") as f:
             json.dump(result, f, indent=2)
         print(f"Saved {len(result['landmarks'])} landmarks to {out_path}")

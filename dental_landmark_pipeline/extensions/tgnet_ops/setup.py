@@ -1,5 +1,6 @@
 # Build TGNet CUDA ops as "tgnet_ops"
 # Targets Ampere sm_86 (RTX 3050 Laptop) + CUDA 12.6 / PyTorch 2.10
+import os
 from setuptools import setup
 from torch.utils.cpp_extension import BuildExtension, CUDAExtension
 
@@ -23,10 +24,11 @@ setup(
             'src/aggregation/aggregation_cuda_kernel.cu',
         ],
         extra_compile_args={
-            'cxx': ['/O2'],
+            'cxx': ['/O2'] if os.name == 'nt' else ['-O2'],
             'nvcc': [
                 '-O2',
                 '-gencode', 'arch=compute_86,code=sm_86',
+                '-gencode', 'arch=compute_75,code=sm_75',   # T4 (SageMaker ml.g4dn)
                 '-allow-unsupported-compiler',   # VS 2026 not officially supported by CUDA 12.6
             ]
         })

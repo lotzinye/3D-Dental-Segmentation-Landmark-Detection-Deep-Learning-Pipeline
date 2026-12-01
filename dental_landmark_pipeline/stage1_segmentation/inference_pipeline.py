@@ -24,11 +24,15 @@ class InferencePipeLine:
     def __call__(self, stl_path):
         DEBUG=False
         _, mesh = gu.read_txt_obj_ls(stl_path, ret_mesh=True, use_tri_mesh=True) #TODO slow processing speed
+        file_xyz = np.array(mesh.vertices)  # one row per "v" line; output labels must match this
         mesh = mesh.remove_duplicated_vertices()
         vertices = np.array(mesh.vertices)
-        n_vertices = vertices.shape[0]
-        vertices[:,:3] -= np.mean(vertices[:,:3], axis=0)
-        vertices[:, :3] = ((vertices[:, :3]-np.min(vertices[:,1]))/(np.max(vertices[:,1])- np.min(vertices[:,1])))*self.scaler-self.shifter
+        mean = np.mean(vertices[:,:3], axis=0)
+        y_min, y_max = np.min(vertices[:,1] - mean[1]), np.max(vertices[:,1] - mean[1])
+        normalize = lambda xyz: ((xyz - mean - y_min) / (y_max - y_min)) * self.scaler - self.shifter
+        vertices[:, :3] = normalize(vertices[:, :3])
+        file_xyz = normalize(file_xyz)
+        n_vertices = file_xyz.shape[0]
         mesh.vertices = o3d.utility.Vector3dVector(vertices)
         org_feats = np.array(np.concatenate([np.array(mesh.vertices), np.array(mesh.vertex_normals)], axis=1))
 
@@ -135,7 +139,7 @@ class InferencePipeLine:
 
 
         tree = KDTree(final_ins_points, leaf_size=2)
-        near_points = tree.query(org_feats[:,:3], k=1, return_distance=False)
+        near_points = tree.query(file_xyz, k=1, return_distance=False)  # duplicates get their twin's label
         result_ins_labels = final_ins_labels.reshape(-1)[near_points.reshape(-1)].reshape(-1,1)
         result_sem_labels = final_sem_labels.reshape(-1)[near_points.reshape(-1)].reshape(-1,1)
         if DEBUG:
@@ -152,7 +156,7 @@ class InferencePipeLine:
         assert result_ins_labels.shape[0] == n_vertices
 
         # Propagate per-vertex labels to sampled points via nearest-neighbour
-        _tree = KDTree(org_feats[:, :3], leaf_size=2)
+        _tree = KDTree(file_xyz, leaf_size=2)
         _nn_idx = _tree.query(sampled_feats[:, :3], k=1, return_distance=False).reshape(-1)
         sampled_sem_labels = result_sem_labels.reshape(-1)[_nn_idx]
         sampled_ins_labels = result_ins_labels.reshape(-1)[_nn_idx]

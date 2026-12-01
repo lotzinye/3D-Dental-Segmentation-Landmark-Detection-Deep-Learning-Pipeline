@@ -98,7 +98,7 @@ def main(obj_path: str, out_dir: str, fps_ckpt: str, bdl_ckpt: str,
         centroid_tgnet = tooth_norm_xyz.mean(axis=0)
         centroid_norm  = ((centroid_tgnet + 0.8) * scale_factor + min_y_c) / Z_SCORE_STD
 
-        crop_idxs     = norm_tree.query(centroid_norm[None], k=crop_k, return_distance=False)[0]
+        crop_idxs     = norm_tree.query(centroid_norm[None], k=min(crop_k, len(jaw_norm)), return_distance=False)[0]
         crop_xyz_mm   = orig_xyz_mm[crop_idxs]
         crop_normals  = orig_normals[crop_idxs]
 

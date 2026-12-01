@@ -134,8 +134,8 @@ def split_mesial_distal(landmarks):
     Quadrants 1 & 4 (right side, x>0): smaller x = Mesial.
     Quadrants 2 & 3 (left side,  x<0): larger  x = Mesial.
 
-    When only 1 prediction exists for a tooth, both Mesial and Distal are
-    emitted at the same position (single-cluster fallback from the model).
+    One prediction for a tooth -> 'Mesial' only. Three or more -> first two kept.
+    Shared by eval_miccai.py and CombinedDentalPipeline.run (single copy).
     """
     from collections import defaultdict
     md_by_tooth, other = defaultdict(list), []

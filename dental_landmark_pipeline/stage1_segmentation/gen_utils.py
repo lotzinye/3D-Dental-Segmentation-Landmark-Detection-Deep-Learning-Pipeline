@@ -209,21 +209,17 @@ def read_txt_obj_ls(path, ret_mesh=False, use_tri_mesh=False):
         vertex_ls = []
         tri_ls = []
         #vertex_color_ls = []
-        while True:
-            line = f.readline().split()
-            if not line: break
+        for line in f:  # blank lines are legal OBJ; they must not end the read
+            line = line.split()
+            if not line:
+                continue
             if line[0]=='v':
                 vertex_ls.append(list(map(float,line[1:4])))
-                #vertex_color_ls.append(list(map(float,line[4:7])))
             elif line[0]=='f':
-                tri_verts_idxes = list(map(str,line[1:4]))
-                if "//" in tri_verts_idxes[0]:
-                    for i in range(len(tri_verts_idxes)):
-                        tri_verts_idxes[i] = tri_verts_idxes[i].split("//")[0]
-                tri_verts_idxes = list(map(int, tri_verts_idxes))
-                tri_ls.append(tri_verts_idxes)
-            else:
-                continue
+                # "f a b c", "f a/t b/t c/t", "f a//n ..." and "f a/t/n ..." -> vertex index a
+                idx = [int(tok.split("/")[0]) for tok in line[1:]]
+                idx = [i if i > 0 else len(vertex_ls) + i + 1 for i in idx]  # negative = relative
+                tri_ls.extend([idx[0], idx[k], idx[k + 1]] for k in range(1, len(idx) - 1))  # fan-split quads/ngons
         f.close()
 
     mesh = o3d.geometry.TriangleMesh()

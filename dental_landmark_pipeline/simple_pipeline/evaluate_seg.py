@@ -83,7 +83,7 @@ def main():
             preds   = logits.argmax(dim=1)       # (B, N)
             metrics.update(preds, labels)
             if (i + 1) % 10 == 0:
-                print(f"  Processed {(i+1)*args.batch_size}/{len(ds)} scans …", flush=True)
+                print(f"  Processed {(i+1)*args.batch_size}/{len(ds)} scans ...", flush=True)
 
     results = metrics.compute()
 

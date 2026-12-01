@@ -360,32 +360,10 @@ def compute_miccai2024(pred_all: Dict, gt_all: Dict) -> Dict:
 
 # ============================================================
 # Mesial / Distal splitter
-# (same heuristic as visualize_scan.split_mesial_distal)
+# (shared with visualize_scan and the API output)
 # ============================================================
 
-def split_mesial_distal(landmarks: List[Dict]) -> List[Dict]:
-    """
-    Split "MesialDistal" pipeline predictions into "Mesial" / "Distal"
-    using the x-coordinate and the FDI quadrant:
-        Quadrants 1 & 4 (right side, x > 0):  smaller  x = Mesial
-        Quadrants 2 & 3 (left  side, x < 0):  larger   x = Mesial
-    """
-    md_by_tooth: Dict = defaultdict(list)
-    other: List = []
-    for lm in landmarks:
-        if lm["class"] == "MesialDistal":
-            md_by_tooth[lm["fdi_tooth"]].append(lm)
-        else:
-            other.append(lm)
-
-    resolved = list(other)
-    for fdi, group in md_by_tooth.items():
-        reverse = (fdi // 10) in (2, 3)   # left-side quadrants → reverse sort
-        sorted_group = sorted(group, key=lambda l: l["coord"][0], reverse=reverse)
-        for k, lm in enumerate(sorted_group):
-            resolved.append({**lm, "class": "Mesial" if k == 0 else "Distal"})
-    return resolved
-
+from visualize_scan import split_mesial_distal  # noqa: E402  (single shared copy)
 
 # ============================================================
 # Pipeline runner (Stage 1 + Stage 2 in one pass)
@@ -506,7 +484,7 @@ class EvalPipeline:
 
                 # Crop from original mesh
                 crop_idxs = norm_tree.query(
-                    centroid_norm[None], k=self.crop_k, return_distance=False
+                    centroid_norm[None], k=min(self.crop_k, len(jaw_norm)), return_distance=False
                 )[0]
                 crop_xyz  = jaw_norm[crop_idxs]          # (K, 3)
                 crop_nrm  = orig_normals[crop_idxs]      # (K, 3)
@@ -531,7 +509,7 @@ class EvalPipeline:
 
                 # Post-process each landmark head
                 for head_name, head_out in zip(LANDMARK_HEADS, lm_heads):
-                    detected = extract_landmarks(head_out)
+                    detected = extract_landmarks(head_out, head_name=head_name)
                     if detected is None:
                         continue
                     lm_mm = (detected.C * Z_SCORE_STD
@@ -675,7 +653,7 @@ class GtSegEvalPipeline:
                 _seg_head, *lm_heads = self.lm_model(pt)
 
                 for head_name, head_out in zip(LANDMARK_HEADS, lm_heads):
-                    detected = extract_landmarks(head_out)
+                    detected = extract_landmarks(head_out, head_name=head_name)
                     if detected is None:
                         continue
                     lm_mm = (detected.C * Z_SCORE_STD
