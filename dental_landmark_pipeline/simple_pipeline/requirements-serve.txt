@@ -1,0 +1,9 @@
+# CPU inference service only (serve.py). Training deps live in requirements.txt.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.10.0+cpu
+numpy==1.26.4
+scipy==1.15.3
+scikit-learn==1.7.2
+fastapi==0.115.6
+uvicorn==0.34.0
+python-multipart==0.0.20

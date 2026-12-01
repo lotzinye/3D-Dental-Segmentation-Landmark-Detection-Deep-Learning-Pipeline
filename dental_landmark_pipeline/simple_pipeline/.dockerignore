@@ -1,0 +1,8 @@
+*
+!requirements-serve.txt
+!datasets/
+!models/
+!utils/
+!infer.py
+!serve.py
+**/__pycache__

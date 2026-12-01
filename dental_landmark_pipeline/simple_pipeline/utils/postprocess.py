@@ -111,10 +111,16 @@ def _split_mesial_distal(
 
     quadrant = fdi // 10
     if len(clusters_mm) == 1:
-        return [{"class": "Mesial", "xyz": clusters_mm[0].tolist()}]
+        # Single cluster: model collapsed mesial + distal into one centre.
+        # Emit both so that each GT landmark can still be recalled at coarser
+        # distance thresholds, rather than Distal being silently missed.
+        return [
+            {"class": "Mesial", "xyz": clusters_mm[0].tolist()},
+            {"class": "Distal",  "xyz": clusters_mm[0].tolist()},
+        ]
 
-    # Sort by x in mm space
-    clusters_mm_sorted = sorted(clusters_mm, key=lambda c: c[0])
+    # Sort by x in mm space (keep only first two to avoid extra Distal FPs)
+    clusters_mm_sorted = sorted(clusters_mm[:2], key=lambda c: c[0])
     if quadrant in (1, 4):   # right side — smaller x = more mesial
         mesial, distal = clusters_mm_sorted[0], clusters_mm_sorted[-1]
     else:                     # left side  — larger x = more mesial

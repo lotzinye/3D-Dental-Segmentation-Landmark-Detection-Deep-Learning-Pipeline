@@ -6,8 +6,10 @@ College of Computing & Data Science, Nanyang Technological University, Singapore
 
 📄 **Publication (NTU Digital Repository):** https://dr.ntu.edu.sg/entities/publication/9c514406-141c-4615-8594-8c4bc19be852
 
+> **Research and educational use only. Not for clinical diagnosis.**
+
 <p align="center">
-  <img src="docs/figures/flow.png" alt="Three-stage pipeline architecture: tooth instance segmentation, coordinate-space bridge, and anatomical landmark detection" width="100%">
+  <img src="docs/figures/Flow.png" alt="Three-stage pipeline architecture: tooth instance segmentation, coordinate-space bridge, and anatomical landmark detection" width="100%">
 </p>
 
 ---
@@ -25,11 +27,6 @@ single raw jaw scan (`.obj`) and returns, with no manual intervention beyond sca
 1. a **per-vertex FDI tooth label** for every point of the mesh (up to 16 teeth + gingiva), and
 2. the **3D coordinates of six anatomical landmark classes** for every segmented tooth, with
    confidence scores and the FDI number of the tooth each landmark belongs to.
-
-The central technical contribution is a **coordinate-space bridge** that reconciles two
-independently trained networks — one trained in a Y-range-normalised space (Teeth3DS /
-3DTeethSeg'22), the other in a z-score-normalised space (3DTeethLand / MICCAI 2024) — so that
-they operate as one coherent system rather than two disconnected models.
 
 
 ### Landmark classes
@@ -50,8 +47,8 @@ they operate as one coherent system rather than two disconnected models.
 - **A working end-to-end system.** Raw `.obj` in → FDI-labelled mesh, landmark JSON, and eight
   colour-coded PLY visualisation layers out, in a single inference pass.
 - **Near-ceiling segmentation boundary quality:** **TSA 0.9838** (micro-F1) and
-  **TLA 0.9492** on 240 held-out Teeth3DS scans, with a **combined 3DTeethSeg'22 challenge
-  score of 0.8042**.
+  **TLA 0.9492** on 240 annotated Teeth3DS scans from the 3DTeethLand training release, with a
+  **combined 3DTeethSeg'22 challenge score of 0.8042** (see the evaluation-set note in §3.1).
 - **Competitive landmark detection from a *downstream* position:** **mAP 0.6220 / mAR 0.4831**
   across all six landmark classes on 240 scans — achieved with landmark detection sitting behind
   a segmentation stage whose errors propagate forward, versus challenge entries optimised for
@@ -80,7 +77,13 @@ they operate as one coherent system rather than two disconnected models.
 > A detailed walkthrough of every metric, the per-class breakdown, and the failure analysis is in
 > **[docs/RESULTS.md](docs/RESULTS.md)**.
 
-### 3.1 Quantitative — 240 held-out scans
+### 3.1 Quantitative — 240 annotated scans from the 3DTeethLand training release
+
+> **Evaluation-set note.** `eval_miccai.py` scores every 3DTeethLand annotation that has a mesh on
+> disk; all 240 such scans come from the 3DTeethLand *training* release (the 100 test annotations
+> have no local meshes). The upstream checkpoints may have been trained on these scans, so these
+> figures may overstate performance on unseen data. A re-evaluation on the 100 hidden test scans
+> is pending.
 
 | Task | Metric | Score |
 |---|---|---|
@@ -412,7 +415,7 @@ python run_pipeline.py scan.obj --crop-k 8000
 | `--bdl-ckpt` | `checkpoints/CGIP_TGN_checkpoints/ckpts(new)/tgnet_bdl.h5` | Boundary-refinement weights |
 | `--lm-ckpt` | `checkpoints/Teethland-checkpoints/landmarks_full.ckpt` | LandmarkNet weights |
 | `--crop-k` | `12000` | Points per tooth crop |
-| `--device` | `cuda` | `cuda` or `cpu` |
+| `--device` | `cuda` | `cuda` only: the custom CUDA extensions have no CPU path. The PointNet++ baseline (`simple_pipeline/`) runs on CPU (§9) |
 | `--marker-radius` | `1.2` | Landmark octahedron radius (mm) in the PLY output |
 
 **Evaluation** — both challenge protocols in one run:
@@ -469,7 +472,53 @@ chosen for visual prominence against the crown surface.
 
 ---
 
-## 9. Project Structure
+## 9. Cloud Deployment (PointNet++ baseline API)
+
+The transformer pipeline needs an NVIDIA GPU (custom CUDA kernels), so the public API serves the
+CPU-only PointNet++ baseline in `simple_pipeline/` on **Google Cloud Run**, which scales to zero
+when idle.
+
+```
+git tag simple-v* ──> GitHub Actions: tests ──> build image ──> Artifact Registry ──> Cloud Run
+                      (keyless OIDC login, no stored keys)          weights: private bucket, read-only
+```
+
+**Live API:** *URL added after first deploy* · `GET /health` · `POST /predict` (multipart `file=<.obj>`, `jaw=upper|lower`)
+
+```bash
+curl -F "file=@scan_upper.obj" -F "jaw=upper" <URL>/predict
+```
+
+Returns one FDI label per vertex, landmarks in mm, `inference_seconds`, and the disclaimer.
+**Privacy:** mesh contents are never logged; uploads are deleted right after inference. Max upload 30 MB.
+
+**Measured performance** (stand-in 3-epoch weights: speed only, not accuracy)
+
+| Metric | Result | How measured |
+|---|---|---|
+| CPU inference (laptop) | 30.2–32.7 s / scan | `infer.py --device cpu`, 186,220-vertex scan `00OMSZGW_upper`, 3 runs, Intel 12th-gen laptop |
+| Docker, 2 CPU / 4 GB | 40.0–41.8 s / scan | `docker run --cpus 2 --memory 4g`, same scan, 3 runs |
+| Container start → healthy | 2.7 s | local Docker, image already pulled |
+| Memory after a request | 309–332 MiB | `docker stats` |
+| Image size | 1.61 GB (343 MB compressed) | `docker images` |
+| Cloud Run cold start / latency / cost | *to be measured* | — |
+
+**Run locally**
+
+```bash
+docker build -t dental-simple dental_landmark_pipeline/simple_pipeline
+docker run -p 8080:8080 -v <ckpt dir with seg.pt + lm.pt>:/ckpt:ro dental-simple
+# open http://localhost:8080/docs
+```
+
+**Deploy / tear down:** step-by-step in
+[`simple_pipeline/DEPLOY.md`](dental_landmark_pipeline/simple_pipeline/DEPLOY.md) (Google Cloud Run,
+with an Azure Container Apps alternative). Teardown is one command:
+`.\gcp_teardown.ps1 -Project <id>` (Azure: `az group delete -n dental-rg --yes`).
+
+---
+
+## 10. Project Structure
 
 ```
 dental_landmark_pipeline/
@@ -501,13 +550,23 @@ dental_landmark_pipeline/
 │   ├── tgnet_ops/             ← Stage-1 CUDA kernels
 │   └── teethland_ops/         ← Stage-3 CUDA kernels
 │
+├── simple_pipeline/           ← CPU PointNet++ baseline + cloud API
+│   ├── train_seg.py / train_landmark.py / infer.py
+│   ├── serve.py               ←   FastAPI service (/health, /predict)
+│   ├── Dockerfile / requirements-serve.txt
+│   ├── gcp_setup.ps1 / gcp_teardown.ps1 / azure_setup.ps1
+│   └── DEPLOY.md
+│
+├── tests/                     ← pytest (API + loaders run in CI)
 ├── data/                      ← datasets + prepare_dataset.py
 └── checkpoints/               ← model weights
+
+.github/workflows/simple-api.yml ← CI: tests on PRs; build + deploy on simple-v* tags
 ```
 
 ---
 
-## 10. Hyperparameters
+## 11. Hyperparameters
 
 <details>
 <summary><b>Stage 1 — Point Transformer segmentation</b></summary>
@@ -601,7 +660,7 @@ transformer_lr_ratio: 0.1
 
 ---
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -613,7 +672,7 @@ transformer_lr_ratio: 0.1
 
 ---
 
-## 12. Limitations & Future Work
+## 13. Limitations & Future Work
 
 **Training-set imbalance → low TIR.** Teeth3DS skews heavily toward adolescent orthodontic
 patients; wisdom teeth appear in only ~5 % of scans, and their atypical crown geometry is
@@ -637,7 +696,7 @@ acceptable inter-annotator variability — the only measure that matters clinica
 supply a structured feedback loop for targeted retraining.
 
 
-## 13. Citation
+## 14. Citation
 
 ```bibtex
 @thesis{lo2026dental,
@@ -652,5 +711,24 @@ supply a structured feedback loop for targeted retraining.
   url         = {https://dr.ntu.edu.sg/entities/publication/9c514406-141c-4615-8594-8c4bc19be852}
 }
 ```
+
+---
+
+## 15. License
+
+**Original code** in this repository (including `pipeline/`, `simple_pipeline/`, `tests/`, the
+evaluation, export and visualisation scripts, and the deployment files) is released under the
+[MIT License](LICENSE).
+
+**Not covered by the MIT License:**
+- `stage1_segmentation/`, `stage2_landmarks/` and `extensions/` are adapted from the upstream
+  ToothGroupNetwork (3DTeethSeg'22) and 3DTeethLand projects and remain under their original
+  authors' terms.
+- Pretrained checkpoints (`checkpoints/`) are upstream weights, owned by their original authors
+  and under their terms.
+- Teeth3DS / 3DTeethLand data is licensed under **CC BY-NC-ND 4.0** (non-commercial, no
+  derivatives). It is not included in this repository.
+
+Research and educational use only. Not for clinical diagnosis.
 
 ---

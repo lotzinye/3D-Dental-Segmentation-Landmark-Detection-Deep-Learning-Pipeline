@@ -34,7 +34,11 @@ type* — a single weak class drags the mean down, so the metric is unforgiving 
 
 ---
 
-## 2. Quantitative Results — 240 held-out scans
+## 2. Quantitative Results — 240 annotated scans from the 3DTeethLand training release
+
+> **Evaluation-set note.** All 240 scans come from the 3DTeethLand *training* release, and the
+> upstream checkpoints may have been trained on them, so these figures may overstate performance
+> on unseen data. A re-evaluation on the 100 hidden test scans is pending.
 
 <p align="center">
   <img src="figures/results.svg" alt="Segmentation and landmark metric bars with leaderboard context" width="100%">
@@ -285,7 +289,7 @@ The pipeline demonstrates that **two networks designed for separate tasks and tr
 mutually incompatible normalisation conventions can be integrated into a single coherent
 end-to-end system** — the coordinate-space bridge being the enabling contribution.
 
-Measured on 240 held-out scans it delivers near-ceiling segmentation boundary accuracy
+Measured on 240 annotated scans from the 3DTeethLand training release (see the evaluation-set note in §2), it delivers near-ceiling segmentation boundary accuracy
 (TSA 0.9838) and competitive six-class landmark detection (mAP 0.6220) from a downstream
 position, producing clinically interpretable annotations from a raw intraoral scan with **no
 manual intervention beyond scan acquisition**. FDI label identification and landmark recall are
