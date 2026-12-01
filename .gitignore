@@ -1,0 +1,27 @@
+@'
+# Python / build artefacts
+__pycache__/
+*.pyc
+*.pyd
+build/
+.pytest_cache/
+
+# Dataset: Teeth3DS is CC BY-NC-ND, never redistribute
+dental_landmark_pipeline/data/*
+!dental_landmark_pipeline/data/README_DATA.md
+!dental_landmark_pipeline/data/__init__.py
+!dental_landmark_pipeline/data/prepare_dataset.py
+
+# Weights: upstream, kept private
+dental_landmark_pipeline/checkpoints/*
+!dental_landmark_pipeline/checkpoints/README.md
+*.pt
+*.pth
+*.h5
+*.ckpt
+
+# Generated outputs and local secrets
+dental_landmark_pipeline/exports/
+dental_landmark_pipeline/results/
+.env
+'@ | Set-Content -Encoding ascii .gitignore
